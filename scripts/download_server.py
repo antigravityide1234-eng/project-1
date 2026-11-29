@@ -78,7 +78,10 @@ class Handler(BaseHTTPRequestHandler):
     server_version = 'VDPDownloads/1.0'
 
     def log_message(self, fmt, *args):
-        print('%s - %s' % (self.address_string(), fmt % args), flush=True)
+        msg = fmt % args
+        if 'favicon' in msg:
+            return
+        print('%s - %s' % (self.address_string(), msg), flush=True)
 
     def _send(self, code, body, ctype='text/html; charset=utf-8', extra=None):
         self.send_response(code)
@@ -88,7 +91,11 @@ class Handler(BaseHTTPRequestHandler):
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != 'HEAD':
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
@@ -142,6 +149,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         self.do_GET()
+
+    def do_OPTIONS(self):
+        self._send(204, b'', extra={'Allow': 'GET, HEAD, OPTIONS'})
 
 
 if __name__ == '__main__':
