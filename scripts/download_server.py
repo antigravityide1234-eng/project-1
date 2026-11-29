@@ -4,6 +4,7 @@ Serves a small Sinhala/English index page + /download/<file> endpoints
 with Content-Disposition: attachment so the browser saves the .docx file.
 Binds 0.0.0.0 so the Arena live-preview proxy can reach it.
 """
+import json
 import os
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,8 +16,8 @@ DIR = os.path.join(os.path.dirname(BASE), 'downloads')
 FILES = [
     ('VDP-Ginikarawa-771-filled.docx', 'පුරවන ලද සැලැස්ම (VDP) — Word',
      'ගිනිකරව 771 | වගු 36 | කහ පාටින් සලකුණු කළ ඇස්තමේන්තු', 'highlight'),
-    ('VDP-Ginikarawa-771-Sinhala-name.docx', 'පුරවන ලද සැලැස්ම — සිංහල ගොනු නම',
-     'එකම අන්තර්ගතය, සිංහල නමින්', ''),
+    ('VDP-ගිනිකරව-771-පුරවන-ලද.docx', 'පුරවන ලද සැලැස්ම — සිංහල ගොනු නම',
+     'එකම අන්තර්ගතය, සිංහල නමින් (Word එකේ මෙන්)', ''),
     ('VDP-filling-guide-Sinhala.docx', 'පිරවීමේ මාර්ගෝපදේශය',
      'සෑම කොටසකටම කුමක් ලියන්නද + පරීක්ෂණ ලැයිස්තුව', ''),
     ('VDP-data-sheet-Sinhala.docx', 'දත්ත පත්‍රිකාව',
@@ -106,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
                     f'<a class="btn" href="/download/{urllib.parse.quote(fname)}" download>බාගන්න ↓</a></div>'
                 )
             html = PAGE.format(cards='\n'.join(cards)).encode('utf-8')
-            self._send(200, html)
+            self._send(200, html, extra={'Cache-Control': 'no-store'})
             return
 
         if path.startswith('/download/'):
@@ -116,11 +117,26 @@ class Handler(BaseHTTPRequestHandler):
             if os.path.isfile(full) and fname.lower().endswith('.docx'):
                 with open(full, 'rb') as fh:
                     data = fh.read()
+                ascii_name = fname.encode('ascii', 'ignore').decode() or 'VDP-document.docx'
+                utf8_name = urllib.parse.quote(fname)
                 self._send(200, data,
                            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                           {'Content-Disposition': f'attachment; filename="{fname}"',
-                            'Content-Disposition-Sinhala': urllib.parse.quote(fname)})
+                           {'Content-Disposition':
+                                f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{utf8_name}",
+                            'Cache-Control': 'public, max-age=3600'})
                 return
+
+        if path == '/health':
+            payload = json.dumps({
+                'status': 'ok',
+                'files': [f for f, *_ in FILES if os.path.exists(os.path.join(DIR, f))],
+            }).encode()
+            self._send(200, payload, 'application/json')
+            return
+
+        if path == '/favicon.ico':
+            self._send(204, b'')
+            return
 
         self._send(404, b'<h1>404</h1><p>File not found.</p>')
 
@@ -131,4 +147,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     os.makedirs(DIR, exist_ok=True)
     print(f'Serving {DIR} on 0.0.0.0:{PORT}', flush=True)
+    print(f'Files: {sorted(os.listdir(DIR))}', flush=True)
     ThreadingHTTPServer(('0.0.0.0', PORT), Handler).serve_forever()
