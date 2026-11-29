@@ -154,8 +154,36 @@ class Handler(BaseHTTPRequestHandler):
         self._send(204, b'', extra={'Allow': 'GET, HEAD, OPTIONS'})
 
 
+SYNC = [
+    ('VDP-Ginikarawa-771-filled.docx', 'VDP-Ginikarawa-771-filled.docx'),
+    ('VDP Format SINHALA - GINIKARAWA 771 - පුරවන ලද.docx', 'VDP-ගිනිකරව-771-පුරවන-ලද.docx'),
+    ('VDP-පිරවීමේ-මාර්ගෝපදේශය.docx', 'VDP-filling-guide-Sinhala.docx'),
+    ('VDP-දත්ත-පත්‍රිකාව.docx', 'VDP-data-sheet-Sinhala.docx'),
+    ('VDP Format SINHALA - Final (1) (1) (1).docx', 'VDP-original-template.docx'),
+]
+
+
+def sync_downloads():
+    """Copy the current source documents into downloads/ when they differ."""
+    root = os.path.dirname(DIR)
+    for src, dst in SYNC:
+        src_path, dst_path = os.path.join(root, src), os.path.join(DIR, dst)
+        if not os.path.exists(src_path):
+            continue
+        try:
+            if (not os.path.exists(dst_path)
+                    or os.path.getsize(src_path) != os.path.getsize(dst_path)
+                    or open(src_path, 'rb').read() != open(dst_path, 'rb').read()):
+                import shutil
+                shutil.copy2(src_path, dst_path)
+                print(f'synced {dst}', flush=True)
+        except OSError as exc:
+            print(f'sync failed for {dst}: {exc}', flush=True)
+
+
 if __name__ == '__main__':
     os.makedirs(DIR, exist_ok=True)
+    sync_downloads()
     print(f'Serving {DIR} on 0.0.0.0:{PORT}', flush=True)
     print(f'Files: {sorted(os.listdir(DIR))}', flush=True)
     ThreadingHTTPServer(('0.0.0.0', PORT), Handler).serve_forever()
